@@ -82,4 +82,71 @@ window.exportData=function(){const pack={app:'AniFit',schemaVersion:1,exportedAt
 window.importData=function(event){const file=event.target.files&&event.target.files[0];if(!file)return;const reader=new FileReader();reader.onload=function(){try{const pack=JSON.parse(reader.result),incoming=pack.data||pack;if(!incoming||typeof incoming!=='object'||!Number.isFinite(Number(incoming.xp))||!Array.isArray(incoming.history))throw new Error('invalid');if(!confirm('Pulihkan cadangan ini? Progres dan pengaturan saat ini akan diganti dengan isi file cadangan.'))return;data={...defaults,...incoming};data.xp=Math.max(0,Number(data.xp)||0);data.sessions=Math.max(0,Number(data.sessions)||0);data.streak=Math.max(0,Number(data.streak)||0);data.history=Array.isArray(data.history)?data.history:[];data.equipment=Array.isArray(data.equipment)?data.equipment:['Bodyweight'];data.avatar=Math.max(0,Math.min(animeHeroes.length-1,Number(data.avatar)||0));save();renderSettings();render();renderWorkout();$('backupStatus').textContent='Data berhasil dipulihkan dari '+file.name;toast('✓ Data berhasil dipulihkan!')}catch(e){toast('File cadangan tidak valid atau rusak.')}};reader.readAsText(file);event.target.value=''};
 document.addEventListener('DOMContentLoaded',()=>{const diff=$('difficulty');if(diff)diff.addEventListener('change',suggestLevelDays);const card=[...document.querySelectorAll('.card')].find(x=>x.textContent.includes('Cadangan data'));if(card)card.innerHTML='<b>Cadangkan &amp; pulihkan data</b><p class="muted small">Simpan atau kembalikan XP, level, avatar, pengaturan, dan riwayat latihan melalui file cadangan.</p><button class="btn" style="width:100%" onclick="exportData()">☁ CADANGKAN DATA</button><button class="btn secondary" style="width:100%;margin-top:9px" onclick="document.getElementById(&quot;restoreFile&quot;).click()">↻ PULIHKAN DATA</button><input id="restoreFile" type="file" accept=".json,application/json" style="display:none" onchange="importData(event)"><p class="muted small" id="backupStatus">Cadangkan data sebelum berpindah perangkat atau memasang ulang aplikasi.</p>';});
 window.render();
-</script></body></html>
+</script>
+<style>
+/* AniFit usability upgrade */
+.profile-photo-wrap{display:grid;place-items:center;gap:8px}.profile-photo{width:112px;height:112px;border-radius:50%;object-fit:cover;border:3px solid var(--green);background:#202922}.demo-card{background:#111813;border:1px solid #344638;border-radius:15px;padding:12px;margin:12px 0}.demo-visual{height:150px;border-radius:12px;background:radial-gradient(circle at 50% 30%,#304c37,#111813 70%);display:grid;place-items:center;overflow:hidden}.demo-visual svg{width:100%;height:100%;max-width:250px}.demo-visual .figure{transform-origin:50% 75%;animation:demoMove 1.8s ease-in-out infinite alternate}.demo-visual.paused .figure{animation-play-state:paused}@keyframes demoMove{from{transform:translateY(8px) scaleY(.92)}to{transform:translateY(-8px) scaleY(1.03)}}.demo-actions{display:flex;gap:8px;margin-top:10px}.demo-actions>*{flex:1}.tagline{font-size:11px;color:var(--muted)}.field-help{font-size:11px;color:var(--muted);margin-top:-8px;margin-bottom:10px}
+</style>
+
+<script>
+/* Profile personalization, exercise demonstrations and safer training flow */
+(function(){
+ const originalRenderProfile=window.render;
+ window.render=function(){
+   if(originalRenderProfile) originalRenderProfile();
+   const face=$('profileFace');
+   if(data.customPhoto){face.innerHTML='<img class="profile-photo" alt="Foto profil" src="'+data.customPhoto+'">';face.className='profile-art'}
+   if(data.customName)$('heroName').textContent=data.customName;
+ };
+ function setupProfile(){
+   const profileCard=document.querySelector('#profile .card.center');
+   if(profileCard&&!$('customProfileControls')){
+     const wrap=document.createElement('div');wrap.id='customProfileControls';wrap.className='card';
+     wrap.innerHTML='<b>Kustomisasi profil</b><label>Nama panggilan</label><input id="customName" maxlength="24" placeholder="Masukkan nama hero kamu"><div class="profile-photo-wrap"><img id="photoPreview" class="profile-photo" alt="Pratinjau foto profil" src=""><label class="btn secondary" for="photoInput">PILIH FOTO DARI HP</label><input id="photoInput" type="file" accept="image/*" style="display:none"><span class="tagline">Foto dipotong dan diperkecil agar hemat ruang.</span><button class="btn secondary" id="clearPhoto" type="button">HAPUS FOTO</button><button class="btn" id="saveCustomProfile" type="button">SIMPAN PROFIL</button></div>';
+     profileCard.after(wrap);
+     $('customName').value=data.customName||'';
+     $('photoPreview').src=data.customPhoto||'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="112" height="112"><rect width="100%" height="100%" fill="#202922"/><text x="50%" y="58%" text-anchor="middle" font-size="38" fill="#b7ff39">+</text></svg>');
+     $('photoInput').addEventListener('change',e=>{
+       const file=e.target.files&&e.target.files[0];if(!file)return;
+       if(!file.type.startsWith('image/')){toast('Pilih file gambar.');return}
+       const reader=new FileReader();reader.onload=()=>{
+         const img=new Image();img.onload=()=>{
+           const canvas=document.createElement('canvas'),size=320;canvas.width=size;canvas.height=size;
+           const ctx=canvas.getContext('2d'),scale=Math.max(size/img.width,size/img.height),w=img.width*scale,h=img.height*scale;
+           ctx.drawImage(img,(size-w)/2,(size-h)/2,w,h);
+           window.pendingProfilePhoto=canvas.toDataURL('image/jpeg',.78);$('photoPreview').src=window.pendingProfilePhoto;
+         };img.src=reader.result;
+       };reader.readAsDataURL(file);
+     });
+     $('clearPhoto').onclick=()=>{window.pendingProfilePhoto='';$('photoPreview').src='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="112" height="112"><rect width="100%" height="100%" fill="#202922"/><text x="50%" y="58%" text-anchor="middle" font-size="38" fill="#b7ff39">+</text></svg>')};
+     $('saveCustomProfile').onclick=()=>{data.customName=$('customName').value.trim().slice(0,24);if(window.pendingProfilePhoto!==undefined)data.customPhoto=window.pendingProfilePhoto;save();render();toast('Profil berhasil diperbarui.')};
+   }
+ }
+ const oldRenderWorkout=window.renderWorkout;
+ window.renderWorkout=function(){
+   if(oldRenderWorkout)oldRenderWorkout();
+   const container=$('moves');if(!container)return;
+   const list=routine();
+   container.innerHTML=list.map((m,i)=>'<div class="exercise"><div class="emoji">'+m[1]+'</div><div style="flex:1"><b>'+m[0]+'</b><small>'+m[6]+' set × '+m[7]+' • '+m[5]+'</small><small>'+m[2]+'</small><button class="btn secondary small" style="margin-top:7px;padding:8px 10px" onclick="showDemo('+i+')">LIHAT DEMONSTRASI</button></div></div>').join('');
+ };
+ window.showDemo=function(i){
+   const m=routine()[i];if(!m)return;
+   let box=$('exerciseDemo');if(!box){box=document.createElement('div');box.id='exerciseDemo';box.className='demo-card';$('moves').after(box)}
+   const query=encodeURIComponent(m[0]+' exercise proper form tutorial');
+   box.innerHTML='<div class="row"><b>Demonstrasi: '+m[0]+'</b><button class="btn secondary" style="padding:7px 10px" onclick="document.getElementById(\'exerciseDemo\').remove()">TUTUP</button></div><div class="demo-visual" id="demoVisual"><svg viewBox="0 0 220 150" role="img" aria-label="Ilustrasi posisi latihan"><circle cx="110" cy="24" r="13" fill="#e3b293"/><g class="figure" stroke="#b7ff39" stroke-width="9" stroke-linecap="round" fill="none"><path d="M110 40 L110 88 M110 53 L72 76 M110 53 L148 76 M110 88 L82 125 M110 88 L140 125"/></g><path d="M25 132 H195" stroke="#66776a" stroke-width="3" stroke-linecap="round"/></svg></div><p class="muted small">'+m[2]+'</p><p class="muted small"><b>Kesalahan umum:</b> '+m[3]+'</p><p class="tagline">Ilustrasi gerakan sederhana. Video tutorial membutuhkan koneksi internet.</p><div class="demo-actions"><button class="btn secondary" onclick="document.getElementById(\'demoVisual\').classList.toggle(\'paused\')">JEDA / PUTAR</button><button class="btn" onclick="window.open(\'https://www.youtube.com/results?search_query='+query+'\',\'_blank\')">CARI VIDEO ↗</button></div>';
+   box.scrollIntoView({behavior:'smooth',block:'center'});
+ };
+ // Keep profile setup available after tab navigation.
+ const oldShow=window.show;
+ window.show=function(id,b){oldShow(id,b);if(id==='profile')setupProfile();if(id==='workout')window.renderWorkout()};
+ // Make schedule and workout history resistant to duplicate same-day streak inflation.
+ const priorFinish=window.finishWorkout;
+ window.finishWorkout=function(){
+   const before=data.lastWorkout;priorFinish();
+   if(before===data.lastWorkout && data.history.length>1){data.streak=Math.max(1,data.streak-1);save();render()}
+ };
+ document.addEventListener('DOMContentLoaded',setupProfile);
+ setupProfile();
+})();
+</script>
+</body></html>
